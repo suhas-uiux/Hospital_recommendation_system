@@ -136,3 +136,101 @@ If you want, I can:
 - refactor shared logic into `recommender.py` and update both entrypoints, or
 - create a small sample dataset and add tests, or
 - push this repository to your GitHub account.
+
+- --------------------------------------------------------------------------------------------------------------------------------
+
+# Location Helper — README
+
+This `location` folder contains helpers and a demo to obtain browser geolocation for the Hospital Recommendation System.
+
+Purpose
+-------
+- Provide a small, reusable helper to get the user's latitude/longitude in Streamlit apps.
+- Offer a demo that shows how browser geolocation can be requested and displayed.
+- Document the limitations of passing browser-side JS data back into Streamlit/Python and recommend practical alternatives.
+
+Files
+-----
+- `__init__.py`
+  - Re-exports the helper from `get_location.py` so you can `from location import get_user_location`.
+
+- `get_location.py`
+  - Contains `get_user_location()` which attempts to use `streamlit-js-eval` (if installed) to request the browser geolocation and return `(lat, lon)`.
+  - The function wraps `streamlit-js-eval.get_geolocation()` and returns `(None, None)` gracefully if the dependency is missing or geolocation fails.
+  - Intended for simple integration where `streamlit-js-eval` works in your environment.
+
+- `location_demo.py`
+  - A Streamlit demo app that illustrates two approaches for obtaining browser geolocation:
+    1. A `streamlit-js-eval` approach (previously included) for quick JS↔Python bridging.
+    2. A pure HTML/JS `components.html()` approach that injects JS into the browser and displays coordinates in the browser UI.
+  - The current `location_demo.py` uses an HTML/JS component to fetch location and show it in the browser. It includes a "Refresh Location" button and helpful debug/status messages.
+
+Dependencies
+------------
+These dependencies are either used by the `location` helpers or helpful when running the demo:
+
+- `streamlit` — required to run Streamlit apps and demos.
+- `streamlit-js-eval` — optional. Offers a wrapper (`get_geolocation()`) that executes JS and returns structured results to Python. It is convenient but depends on the environment and Streamlit internals.
+  - Install with: `pip install streamlit-js-eval`
+- `pandas`, `scikit-learn`, etc. — part of the broader project and not required specifically for the location helpers, but included in the top-level `requirements.txt`.
+
+How it works (short)
+--------------------
+- Browser Geolocation API (JS): `navigator.geolocation.getCurrentPosition(success, error)` runs in the browser and returns latitude/longitude.
+- Streamlit cannot directly execute arbitrary JS and receive return values synchronously. There are two common approaches:
+  1. Use a small 3rd-party helper like `streamlit-js-eval` which injects JS and returns the result (may break with Streamlit updates).
+  2. Use `streamlit.components.v1.html()` to embed JS/HTML; this is reliable for displaying JS results in the browser but it does not easily pass JavaScript variables back to Python without a dedicated custom component (a more advanced setup).
+
+How to run the demo
+-------------------
+1. Activate your venv and install dependencies (project root):
+
+```powershell
+& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
+```
+
+2. Run the demo from the project root:
+
+```powershell
+& ".\.venv\Scripts\python.exe" -m streamlit run "location/location_demo.py"
+```
+
+3. Open the printed URL (usually `http://localhost:8501`) in a browser, allow location access when prompted, and inspect the page. The demo will show the coordinates in the browser and a small map if available.
+
+Limitations & Notes
+-------------------
+- Passing JS variables from `components.html()` back to Python is limited. The demo shows the coordinates in the browser UI but the values are not automatically available inside Python variables unless you use a custom component or a bridge like `streamlit-js-eval`.
+- `streamlit-js-eval` may stop working after Streamlit updates because it relies on an internal bridging technique. Use it if it works for you, but expect to update or replace it if Streamlit changes.
+- For reliable production use, consider a server-side geocoding approach:
+  - Geocode hospital addresses once (e.g., with Google Maps Geocoding or Nominatim) to produce lat/lon for each hospital.
+  - When you obtain the user's coordinates (via JS), compute distances server-side (Haversine) and rank hospitals by distance.
+
+Use cases
+---------
+- Improve recommendation accuracy by using geographic distance instead of substring matching of addresses.
+- Show the user's location on a map and display nearby hospitals with distance information.
+- Allow users to select "Use my location" in the Streamlit UI as an optional convenience for faster recommendations.
+
+Troubleshooting
+---------------
+- If the browser shows "Permission denied", instruct users to enable location in browser/site settings and refresh.
+- If nothing appears:
+  - Confirm you opened the app in a browser (Streamlit in non-browser modes won't provide geolocation).
+  - Check browser console (F12) for errors about blocked features or mixed content.
+  - Try another browser (Chrome/Edge/Firefox on desktop; mobile browsers often require HTTPS for geolocation).
+- If `streamlit-js-eval` is not behaving, uninstall and rely on the HTML/JS approach or implement a custom component.
+
+Next steps / Recommendations
+----------------------------
+1. For production readiness: geocode hospitals server-side and add a distance-based scoring function in the recommender.
+2. If you prefer to read browser geolocation into Python directly, create a small custom Streamlit component (React-based) that exposes coordinates to Python via Streamlit's component API.
+3. Add a UI toggle in `streamlit_app.py` labeled "Use my location" which:
+   - Activates the demo component to fetch coordinates in the browser, and
+   - Falls back to manual text input if coordinates are not available.
+
+Contact
+-------
+If you want, I can:
+- integrate the location capture into `streamlit_app.py`, including an optional "Use my location" flow, or
+- add a geocoding script to convert `updated_hospital_data.csv` addresses into lat/lon and then change the recommendation scoring to use distances.
+
