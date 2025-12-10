@@ -1,26 +1,93 @@
 # Hospital Recommendation System
 
-A small hospital recommendation prototype that suggests hospitals based on a user's location, medical condition (disease symptoms), and hospital ratings.
+This README documents the application contents, architecture, dependencies, data expectations and how recommendations are produced.
 
-This repository contains two ways to interact with the system:
-- `streamlit_app.py` — a Streamlit-based web UI (recommended).
-- `main.py` — a simple CLI script that can be used from the terminal.
+**Repository purpose**
 
-Required data files (place these in the project root):
-- `updated_hospital_data.csv` — hospital dataset used for recommendations.
-- `user_data.csv` — user dataset (the app will create or update this file when new users register).
+The project is a small prototype that recommends hospitals for users based on three signals: location, medical condition (disease symptoms text), and hospital ratings. It provides a Streamlit-based web UI (`streamlit_app.py`) and a simple CLI (`main.py`).
 
-**Files of interest**
-- `streamlit_app.py` — Streamlit UI. Loads data, shows forms for new/existing users and displays recommendations.
-- `main.py` — Command-line interface (interactive). Uses the same recommendation logic (currently duplicated).
-- `requirements.txt` — minimal dependency list for running the app.
+**Tech stack & runtime**
 
-**Quick start (PowerShell)**
+- Language: Python 3.12+
+- Main libraries:
+  - `pandas` — data loading and manipulation
+  - `scikit-learn` — TF-IDF vectorization and cosine similarity
+  - `streamlit` — web UI
+  - `numpy` — numeric operations (dependency of pandas/scikit-learn)
 
-1) (Optional) Create and activate a virtual environment:
+See `requirements.txt` for the minimal list; use `pip freeze` for an exact snapshot.
+
+**Files and structure**
+
+- `streamlit_app.py` — Streamlit web application (recommended for interactive use).
+- `main.py` — Command-line interface (interactive). Contains similar logic — currently duplicated.
+- `updated_hospital_data.csv` — Hospital dataset (must be present in project root).
+- `user_data.csv` — User dataset. The app will read and append to this file when new users register.
+- `requirements.txt` — minimal dependency list.
+- `README.md` — this file.
+
+Data file expectations
+
+- `updated_hospital_data.csv` should include (at minimum) the following columns (column names are normalized to lowercase by the code):
+  - `name` — hospital name
+  - `address` — hospital address or location text
+  - `disease symptoms` — a text field describing conditions, specialties, or common symptoms treated
+  - `ratings` — numeric rating (string or numeric; will be coerced to numeric)
+  - `hospital id` (optional) — unique id
+  - `specializations` (optional) — comma-separated specialties
+
+- `user_data.csv` should include (at minimum):
+  - `user_id` — numeric id
+  - `name` — user name
+  - `location` — user location (text)
+  - `medical_condition` — user medical condition or symptom text
+  - `gender` — user gender (`M`, `F`, `OTHERS`)
+  - `age` — numeric
+
+If columns are missing the scripts add empty columns and continue, but recommendation quality depends on meaningful content in `disease symptoms` and `location`.
+
+Recommendation algorithm (overview)
+
+1. Data preprocessing
+	- Column names are stripped and lower-cased.
+	- Text columns are converted to lower-case and stripped.
+	- Missing columns are added as empty strings (the code warns when required columns are missing).
+
+2. TF-IDF vectorization
+	- A `TfidfVectorizer(stop_words='english')` is fit on the hospitals' `disease symptoms` column to build a vocabulary and produce hospital feature vectors.
+
+3. Disease similarity
+	- The user-provided medical condition text is vectorized with the trained TF-IDF vectorizer.
+	- Cosine similarity between the user vector and each hospital vector is computed.
+
+4. Location signal
+	- A simple binary match: if the user's `location` string is found in the hospital `address` string, that hospital gets a location score of 1, otherwise 0.
+	- This is a fuzzy/simple approach; for better results consider geocoding and distance-based scoring.
+
+5. Ratings normalization
+	- Hospital `ratings` are coerced to numeric and NaNs are replaced with 0.
+	- Ratings are normalized by dividing by 5 to map them to a 0–1 scale.
+
+6. Combined similarity score
+	- The final score is a weighted sum:
+
+	  final_score = weight_location * location_score + weight_disease * disease_similarity + weight_rating * normalized_rating
+
+	- Default weights in the code: `weight_location=0.4`, `weight_disease=0.4`, `weight_rating=0.2`.
+	- Top-N hospitals are selected by sorting on this combined score.
+
+Notes on quality and improvements
+
+- The current implementation uses a very simple binary location match. For production use, replace with geocoded latitude/longitude and compute distance-based decay.
+- The TF-IDF approach is effective for short-text matching but can be improved with domain-specific medical embeddings or an ontology mapping.
+- Ratings are treated as a linear 0–1 signal. Consider using log-scaling or Bayesian averages for sparse rating data.
+- There is duplicated logic between `main.py` and `streamlit_app.py`; refactoring into a `recommender.py` module will reduce maintenance burden.
+
+Running the app (PowerShell)
+
+1) Create & activate a virtual environment (recommended):
 
 ```powershell
-# create venv (optional)
 python -m venv .venv
 & ".\.venv\Scripts\Activate.ps1"
 ```
@@ -28,72 +95,44 @@ python -m venv .venv
 2) Install dependencies:
 
 ```powershell
-& ".\.venv\Scripts\python.exe" -m pip install -r requirements.txt
-# OR, without activating, use the full venv python path (example):
-& "C:/Users/Administrator/Desktop/attendence_prediction_system/.venv/Scripts/python.exe" -m pip install -r "c:/Users/Administrator/Desktop/attendence_prediction_system/requirements.txt"
+pip install -r requirements.txt
 ```
 
-3) Run the Streamlit UI (recommended):
+3) Run the Streamlit UI:
 
 ```powershell
-& ".\.venv\Scripts\python.exe" -m streamlit run "streamlit_app.py"
-# or using the explicit venv python path (if not activated):
-& "C:/Users/Administrator/Desktop/attendence_prediction_system/.venv/Scripts/python.exe" -m streamlit run "c:/Users/Administrator/Desktop/attendence_prediction_system/streamlit_app.py"
+streamlit run streamlit_app.py
 ```
 
-Open `http://localhost:8501` in your browser (Streamlit prints the URL in the terminal).
-
-4) Run the CLI script (non-web):
+4) Or run the CLI:
 
 ```powershell
-& "C:/Users/Administrator/Desktop/attendence_prediction_system/.venv/Scripts/python.exe" "c:/Users/Administrator/Desktop/attendence_prediction_system/main.py"
-
-# Example non-interactive run (answer `no` then `1` for existing user id 1):
-@"
-no
-1
-"@ | & "C:/Users/Administrator/Desktop/attendence_prediction_system/.venv/Scripts/python.exe" "c:/Users/Administrator/Desktop/attendence_prediction_system/main.py"
+python main.py
 ```
 
-Notes
-- `streamlit_app.py` is self-contained and will run without `main.py`. If you plan to keep both, consider refactoring shared code into a `recommender.py` module to avoid duplication.
-- The Streamlit app writes updates to `user_data.csv` when a new user registers.
+Development & refactor suggestions
 
-Pushing this project to GitHub
+- Extract shared code into `recommender.py` exposing functions:
+  - `load_data(path_hospitals, path_users)`
+  - `preprocess_data(df, required_columns)`
+  - `prepare_vectorizer(hospitals)`
+  - `recommend_hospitals(hospitals, vectorizer, features, user_location, user_disease, top_n, weights)`
 
-Option A — Using GitHub CLI (recommended):
+- Add unit tests for the recommendation scoring (simple fixtures for hospital/user rows).
+- Add sample CSV files with a small dataset for development and add a `.gitignore` to avoid committing large data.
 
-```powershell
-# Authenticate first (follow prompts):
-gh auth login
+Security and privacy
 
-# Create repo under your account (replace repo-name as needed) and push the current directory:
-gh repo create suhas-uiux/attendence-prediction-system --public --source=. --remote=origin --push
-```
-
-Option B — Using git + PAT (manual):
-
-```powershell
-# Create a repo on GitHub first under your account, then run:
-git init
-git add -A
-git commit -m "Initial commit: hospital recommendation system"
-git branch -M main
-git remote add origin https://github.com/<your-username>/attendence-prediction-system.git
-git push -u origin main
-
-# If using a Personal Access Token, you can push with:
-# git push https://<TOKEN>@github.com/<your-username>/attendence-prediction-system.git main
-```
-
-Security / maintenance
-- Avoid committing large CSVs or sensitive data. If hospital data is large, consider using a data storage service or `.gitignore` the raw data and provide a small sample for development.
-- Consider adding `recommender.py` to centralize shared logic used by both `main.py` and `streamlit_app.py`.
+- Do not commit `user_data.csv` if it contains real user PII. Use a sample or mock dataset for development.
+- If deploying publicly, secure any endpoints and sanitize any user inputs that could end up in logs.
 
 License
-- This repository does not include a license file. Add one if you plan to publish or share the project publicly.
 
-If you'd like, I can:
-- extract shared functions into `recommender.py` and update both apps to import from it, or
-- push this repository to your GitHub account (I can run the `gh` commands if you authenticate), or
-- create a `requirements-locked.txt` with exact versions via `pip freeze`.
+- No license file is present. Add a license (e.g., MIT) if you plan to publish this code.
+
+Contact / next steps
+
+If you want, I can:
+- refactor shared logic into `recommender.py` and update both entrypoints, or
+- create a small sample dataset and add tests, or
+- push this repository to your GitHub account.
