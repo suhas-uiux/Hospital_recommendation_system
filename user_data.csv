@@ -1,0 +1,4 @@
+user_id,name,location,medical_condition,gender,age
+1,test user,testville,fever,m,30
+2,suhas,dharwad,cardiac arrest,m,22
+3,satwik,dharwad,fever,M,23
